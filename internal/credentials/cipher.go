@@ -1,3 +1,5 @@
+// Package credentials encrypts the Xiaomi passToken and user ID before they are
+// stored in SQLite.
 package credentials
 
 import (
@@ -12,15 +14,18 @@ import (
 
 const additionalData = "miheatermonitor-xiaomi-credentials-v1"
 
+// Credentials is the short-lived end-user input stored by the settings page.
 type Credentials struct {
 	PassToken string `json:"pass_token"`
 	UserID    string `json:"user_id"`
 }
 
+// Cipher performs AES-256-GCM credential encryption.
 type Cipher struct {
 	aead cipher.AEAD
 }
 
+// NewCipher accepts a base64-encoded 32-byte key.
 func NewCipher(encodedKey string) (*Cipher, error) {
 	key, err := base64.StdEncoding.DecodeString(encodedKey)
 	if err != nil {
@@ -40,6 +45,7 @@ func NewCipher(encodedKey string) (*Cipher, error) {
 	return &Cipher{aead: aead}, nil
 }
 
+// Encrypt serializes and seals credentials with a random nonce.
 func (c *Cipher) Encrypt(creds Credentials) ([]byte, error) {
 	plain, err := json.Marshal(creds)
 	if err != nil {
@@ -52,6 +58,7 @@ func (c *Cipher) Encrypt(creds Credentials) ([]byte, error) {
 	return c.aead.Seal(nonce, nonce, plain, []byte(additionalData)), nil
 }
 
+// Decrypt opens and decodes a credential blob.
 func (c *Cipher) Decrypt(blob []byte) (Credentials, error) {
 	nonceSize := c.aead.NonceSize()
 	if len(blob) < nonceSize {

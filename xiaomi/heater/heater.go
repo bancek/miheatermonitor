@@ -1,3 +1,5 @@
+// Package heater contains the verified model and properties for
+// zhimi.heater.mc2a.
 package heater
 
 import (
@@ -9,8 +11,10 @@ import (
 	"github.com/bancek/miheatermonitor/xiaomi"
 )
 
+// Model is the Xiaomi model supported by this package.
+const Model = "zhimi.heater.mc2a"
+
 const (
-	Model = "zhimi.heater.mc2a"
 
 	// Service 2: heater
 	PropIsOn              = "prop.2.1"
@@ -54,6 +58,8 @@ var DefaultProps = []string{
 	PropCurrentTemperature,
 }
 
+// State is one heater reading. Available is false when the device did not
+// report its power state; the temperature fields are then not meaningful.
 type State struct {
 	DID                string
 	Available          bool
@@ -63,10 +69,12 @@ type State struct {
 	Raw                map[string]string
 }
 
+// IsHeater reports whether the device is the supported heater model.
 func IsHeater(device xiaomi.Device) bool {
 	return device.Model == Model
 }
 
+// Filter returns only supported heater devices.
 func Filter(devices []xiaomi.Device) []xiaomi.Device {
 	heaters := make([]xiaomi.Device, 0, len(devices))
 	for _, device := range devices {
@@ -77,6 +85,7 @@ func Filter(devices []xiaomi.Device) []xiaomi.Device {
 	return heaters
 }
 
+// DIDs returns the device IDs for the given devices.
 func DIDs(devices []xiaomi.Device) []string {
 	dids := make([]string, 0, len(devices))
 	for _, device := range devices {

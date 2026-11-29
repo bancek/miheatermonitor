@@ -1,3 +1,5 @@
+// Package config loads and validates all operational settings from environment
+// variables.
 package config
 
 import (
@@ -8,6 +10,8 @@ import (
 	"github.com/caarlos0/env/v11"
 )
 
+// Config contains every tunable used by the monitor process. Defaults are
+// applied by caarlos0/env; secrets have no defaults and must be supplied.
 type Config struct {
 	ListenAddr string `env:"APP_LISTEN_ADDR" envDefault:":8080"`
 	LogLevel   string `env:"APP_LOG_LEVEL" envDefault:"info"`
@@ -40,6 +44,8 @@ type Config struct {
 	RequestIDHeader   string `env:"REQUEST_ID_HEADER" envDefault:"X-Request-Id"`
 }
 
+// Load reads configuration from the environment, normalizes quoted secrets,
+// and validates the result.
 func Load() (Config, error) {
 	var cfg Config
 	if err := env.Parse(&cfg); err != nil {
@@ -67,6 +73,7 @@ func trimQuotes(value string) string {
 	return value
 }
 
+// Validate rejects missing secrets and non-positive durations or limits.
 func (c Config) Validate() error {
 	if strings.TrimSpace(c.ListenAddr) == "" {
 		return fmt.Errorf("APP_LISTEN_ADDR is required")

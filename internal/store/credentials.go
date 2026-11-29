@@ -10,6 +10,8 @@ import (
 	"github.com/bancek/miheatermonitor/internal/credentials"
 )
 
+// LoadCredentials returns the decrypted credentials, or zero values when none
+// have been saved yet.
 func (s *Store) LoadCredentials(ctx context.Context, cipher *credentials.Cipher) (credentials.Credentials, error) {
 	var blob []byte
 	err := s.db.QueryRowContext(ctx,
@@ -24,6 +26,7 @@ func (s *Store) LoadCredentials(ctx context.Context, cipher *credentials.Cipher)
 	return cipher.Decrypt(blob)
 }
 
+// SaveCredentials encrypts and upserts the single credential row.
 func (s *Store) SaveCredentials(ctx context.Context, cipher *credentials.Cipher, value credentials.Credentials) error {
 	blob, err := cipher.Encrypt(value)
 	if err != nil {

@@ -1,3 +1,4 @@
+// Package logging fans slog records out to stderr and the SQLite log table.
 package logging
 
 import (
@@ -10,6 +11,7 @@ import (
 	"time"
 )
 
+// Entry is one persisted log record.
 type Entry struct {
 	ID      int64           `json:"id"`
 	Time    time.Time       `json:"time"`
@@ -18,10 +20,12 @@ type Entry struct {
 	Attrs   json.RawMessage `json:"attrs,omitempty"`
 }
 
+// Sink persists log entries. The SQLite store implements it.
 type Sink interface {
 	InsertLog(ctx context.Context, entry Entry) error
 }
 
+// ParseLevel parses debug, info, warn, or error.
 func ParseLevel(value string) (slog.Level, error) {
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(strings.ToLower(strings.TrimSpace(value)))); err != nil {
@@ -30,6 +34,7 @@ func ParseLevel(value string) (slog.Level, error) {
 	return level, nil
 }
 
+// NewStderr is used during startup, before the database log sink exists.
 func NewStderr(levelValue string, stderr io.Writer) (*slog.Logger, error) {
 	level, err := ParseLevel(levelValue)
 	if err != nil {
@@ -132,6 +137,8 @@ func (h *sqliteHandler) Handle(ctx context.Context, record slog.Record) error {
 		Message: record.Message,
 		Attrs:   attrs,
 	}
+	// The HTTP event middleware logs after the response, when the request
+	// context may already be canceled. Persist against a non-canceled context.
 	if err := h.sink.InsertLog(context.WithoutCancel(ctx), entry); err != nil && h.fallback != nil {
 		fmt.Fprintf(h.fallback, "log insert failed: %v\n", err)
 	}

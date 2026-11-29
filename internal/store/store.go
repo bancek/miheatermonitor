@@ -1,3 +1,4 @@
+// Package store owns the SQLite schema and all durable application queries.
 package store
 
 import (
@@ -12,10 +13,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// Store wraps the SQLite connection.
 type Store struct {
 	db *sql.DB
 }
 
+// Open creates the database directory if needed and opens SQLite with WAL,
+// foreign keys, and the configured busy timeout.
 func Open(path string, busyTimeout time.Duration, maxOpenConns int) (*Store, error) {
 	if dir := filepath.Dir(path); dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -40,14 +44,17 @@ func Open(path string, busyTimeout time.Duration, maxOpenConns int) (*Store, err
 	return &Store{db: db}, nil
 }
 
+// Close closes the underlying database.
 func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// Ping checks database connectivity for the health endpoint.
 func (s *Store) Ping(ctx context.Context) error {
 	return s.db.PingContext(ctx)
 }
 
+// Migrate creates the application tables and indexes. It is idempotent.
 func (s *Store) Migrate(ctx context.Context) error {
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS xiaomi_credentials (

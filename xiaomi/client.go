@@ -28,6 +28,8 @@ const (
 // help.
 var ErrReauthRequired = errors.New("Xiaomi reauthentication required")
 
+// AuthError reports a rejected or missing Xiaomi authentication state.
+// ReauthRequired means the stored passToken/user ID pair must be replaced.
 type AuthError struct {
 	Code           string
 	Message        string
@@ -48,6 +50,7 @@ func (e *AuthError) Unwrap() error {
 	return nil
 }
 
+// APIError reports a non-zero Xiaomi cloud API response.
 type APIError struct {
 	API     string
 	Code    string
@@ -58,6 +61,7 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("Xiaomi API %s failed (code %s): %s", e.API, e.Code, e.Message)
 }
 
+// NetworkError reports a transport failure while talking to Xiaomi.
 type NetworkError struct {
 	Operation string
 	Err       error
@@ -69,8 +73,10 @@ func (e *NetworkError) Error() string {
 
 func (e *NetworkError) Unwrap() error { return e.Err }
 
+// Option customizes a Client during construction.
 type Option func(*Client)
 
+// WithHTTPClient supplies the HTTP client used for Xiaomi requests.
 func WithHTTPClient(client *http.Client) Option {
 	return func(c *Client) {
 		if client != nil {
@@ -79,10 +85,12 @@ func WithHTTPClient(client *http.Client) Option {
 	}
 }
 
+// WithDebug enables Xiaomi request diagnostics.
 func WithDebug(debug bool) Option {
 	return func(c *Client) { c.debug = debug }
 }
 
+// WithTimeout sets the HTTP timeout for Xiaomi requests.
 func WithTimeout(timeout time.Duration) Option {
 	return func(c *Client) {
 		if timeout > 0 {
@@ -94,6 +102,8 @@ func WithTimeout(timeout time.Duration) Option {
 	}
 }
 
+// Client is a concurrency-safe Xiaomi Cloud client. A service token is minted
+// from the passToken on demand and refreshed automatically after an auth error.
 type Client struct {
 	passToken string
 	deviceID  string
@@ -112,6 +122,8 @@ type Client struct {
 	reauthRequired bool
 }
 
+// NewClient constructs a Xiaomi client. PassToken and UserID may be empty;
+// Authenticate will then report ErrReauthRequired until SetCredentials is used.
 func NewClient(config Config, opts ...Option) *Client {
 	deviceID, err := randomString(16)
 	if err != nil {
@@ -141,12 +153,16 @@ func NewClient(config Config, opts ...Option) *Client {
 	return c
 }
 
+// ReauthRequired reports whether the passToken/user ID pair was rejected or is
+// missing. Callers should present a credential form instead of retrying.
 func (c *Client) ReauthRequired() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.reauthRequired
 }
 
+// Authenticate ensures the client has a valid service token, logging in with
+// the passToken if necessary.
 func (c *Client) Authenticate(ctx context.Context) error {
 	if c.initErr != nil {
 		return c.initErr
@@ -458,6 +474,8 @@ func regionFromSTSLocation(location string) string {
 	}
 }
 
+// signSTSLocation adds the clientSign parameter used by some SIDs when the
+// raw STS location does not return a serviceToken.
 func signSTSLocation(location, nonce, ssecurity string) string {
 	if nonce == "" || strings.Contains(location, "clientSign=") {
 		return location
@@ -533,6 +551,8 @@ type apiEnvelope struct {
 	Result  json.RawMessage `json:"result"`
 }
 
+// requestOnce signs and sends one cloud API request. It does not retry; the
+// caller handles service-token refresh.
 func (c *Client) requestOnce(ctx context.Context, api string, payload, out any) error {
 	tokens := c.tokens()
 	if tokens.serviceToken == "" || tokens.ssecurity == "" || tokens.userID == "" {

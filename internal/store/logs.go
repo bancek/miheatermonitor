@@ -10,6 +10,7 @@ import (
 	"github.com/bancek/miheatermonitor/internal/logging"
 )
 
+// InsertLog persists one slog record. It satisfies logging.Sink.
 func (s *Store) InsertLog(ctx context.Context, entry logging.Entry) error {
 	attrs := entry.Attrs
 	if len(attrs) == 0 {
@@ -29,6 +30,8 @@ func (s *Store) InsertLog(ctx context.Context, entry logging.Entry) error {
 	return nil
 }
 
+// LogsAfter returns ascending entries with IDs greater than after. Used for
+// incremental log-page polling.
 func (s *Store) LogsAfter(ctx context.Context, after int64, limit int) ([]logging.Entry, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, ts, level, message, attrs
@@ -45,6 +48,7 @@ func (s *Store) LogsAfter(ctx context.Context, after int64, limit int) ([]loggin
 	return scanLogs(rows)
 }
 
+// LogsLatest returns the newest entries in descending order for the log page.
 func (s *Store) LogsLatest(ctx context.Context, limit int) ([]logging.Entry, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, ts, level, message, attrs
@@ -76,6 +80,7 @@ func scanLogs(rows *sql.Rows) ([]logging.Entry, error) {
 	return entries, rows.Err()
 }
 
+// PruneLogs deletes entries older than before and returns the deleted count.
 func (s *Store) PruneLogs(ctx context.Context, before time.Time) (int64, error) {
 	result, err := s.db.ExecContext(ctx, `DELETE FROM logs WHERE ts < ?`, before.UTC().Unix())
 	if err != nil {

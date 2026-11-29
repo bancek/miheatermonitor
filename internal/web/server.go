@@ -1,3 +1,5 @@
+// Package web serves the authenticated dashboard, settings, chart API, and log
+// pages.
 package web
 
 import (
@@ -15,6 +17,7 @@ import (
 	"github.com/bancek/miheatermonitor/xiaomi"
 )
 
+// Store is the persistence surface used by the web layer.
 type Store interface {
 	Devices(ctx context.Context) ([]xiaomi.Device, error)
 	LatestMeasurements(ctx context.Context) (map[string]store.Measurement, error)
@@ -27,6 +30,7 @@ type Store interface {
 	Ping(ctx context.Context) error
 }
 
+// Config contains web-specific settings derived from the application config.
 type Config struct {
 	CookieSecure     bool
 	SessionTTL       time.Duration
@@ -38,6 +42,7 @@ type Config struct {
 	XiaomiTimeout    time.Duration
 }
 
+// Server holds the web dependencies and parsed templates.
 type Server struct {
 	config   Config
 	store    Store
@@ -50,6 +55,7 @@ type Server struct {
 	staticFS fs.FS
 }
 
+// New parses embedded templates and wires the web dependencies.
 func New(config Config, store Store, client *xiaomi.Client, trigger func(), cipher *credentials.Cipher, logger *slog.Logger) (*Server, error) {
 	tmpl, err := template.ParseFS(assets, "templates/*.html")
 	if err != nil {
@@ -72,6 +78,7 @@ func New(config Config, store Store, client *xiaomi.Client, trigger func(), ciph
 	}, nil
 }
 
+// Handler returns the full authenticated route tree.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", s.handleHealth)
@@ -99,6 +106,8 @@ func sessionFromContext(ctx context.Context) sessionData {
 	return value
 }
 
+// authMiddleware renders the login form in place for unauthenticated HTML
+// GETs and returns 401 for API or non-GET requests.
 func (s *Server) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.isPublic(r) {

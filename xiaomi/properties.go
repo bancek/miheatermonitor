@@ -5,11 +5,14 @@ import (
 	"maps"
 )
 
+// PropsRequest asks for a list of property keys for one device.
 type PropsRequest struct {
 	DID   string   `json:"did"`
 	Props []string `json:"props"`
 }
 
+// BatchResult maps a DID to property key/value pairs. A nil value means the
+// device reported no value for that property.
 type BatchResult map[string]map[string]*string
 
 // ReadBatch reads raw property strings through device/batchdevicedatas.

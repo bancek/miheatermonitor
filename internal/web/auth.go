@@ -29,6 +29,8 @@ type sessionData struct {
 	CSRF      string `json:"csrf"`
 }
 
+// Auth implements the single shared-password session and CSRF model. Session
+// state lives only in a signed cookie; there is no sessions table.
 type Auth struct {
 	secret       []byte
 	passwordHash []byte
@@ -41,6 +43,7 @@ type Auth struct {
 	attempts map[string][]time.Time
 }
 
+// NewAuth creates the password/session manager.
 func NewAuth(passwordHash string, sessionSecret string, ttl time.Duration, cookieSecure bool, maxAttempts int, window time.Duration) *Auth {
 	return &Auth{
 		secret:       []byte(sessionSecret),
@@ -53,10 +56,13 @@ func NewAuth(passwordHash string, sessionSecret string, ttl time.Duration, cooki
 	}
 }
 
+// CheckPassword compares a submitted password with the bcrypt hash.
 func (a *Auth) CheckPassword(password string) bool {
 	return bcrypt.CompareHashAndPassword(a.passwordHash, []byte(password)) == nil
 }
 
+// RateLimited reports whether the IP has used its login attempts in the
+// current window. Attempts are kept in memory only.
 func (a *Auth) RateLimited(ip string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -76,18 +82,21 @@ func (a *Auth) RateLimited(ip string) bool {
 	return len(kept) >= a.maxAttempts
 }
 
+// RecordFailure records a failed login for the IP.
 func (a *Auth) RecordFailure(ip string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.attempts[ip] = append(a.attempts[ip], time.Now())
 }
 
+// ResetFailures clears failed login attempts after a success.
 func (a *Auth) ResetFailures(ip string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.attempts, ip)
 }
 
+// NewSession creates a signed session cookie and returns its CSRF token.
 func (a *Auth) NewSession(w http.ResponseWriter) (sessionData, error) {
 	csrf, err := randomToken(24)
 	if err != nil {
@@ -114,6 +123,7 @@ func (a *Auth) NewSession(w http.ResponseWriter) (sessionData, error) {
 	return data, nil
 }
 
+// ClearSession expires the session cookie.
 func (a *Auth) ClearSession(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
@@ -126,6 +136,7 @@ func (a *Auth) ClearSession(w http.ResponseWriter) {
 	})
 }
 
+// Session verifies the signed cookie and returns its payload.
 func (a *Auth) Session(r *http.Request) (sessionData, bool) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil {
@@ -145,6 +156,7 @@ func (a *Auth) Session(r *http.Request) (sessionData, bool) {
 	return data, true
 }
 
+// CheckCSRF compares the form token with the token in the session payload.
 func (a *Auth) CheckCSRF(r *http.Request, session sessionData) bool {
 	if err := r.ParseForm(); err != nil {
 		return false
@@ -153,6 +165,7 @@ func (a *Auth) CheckCSRF(r *http.Request, session sessionData) bool {
 	return subtle.ConstantTimeCompare([]byte(value), []byte(session.CSRF)) == 1
 }
 
+// NewLoginCSRF creates a short-lived signed cookie for the pre-auth login form.
 func (a *Auth) NewLoginCSRF(w http.ResponseWriter) (string, error) {
 	token, err := randomToken(24)
 	if err != nil {
@@ -170,6 +183,7 @@ func (a *Auth) NewLoginCSRF(w http.ResponseWriter) (string, error) {
 	return token, nil
 }
 
+// CheckLoginCSRF validates the login form token against its signed cookie.
 func (a *Auth) CheckLoginCSRF(r *http.Request, formValue string) bool {
 	cookie, err := r.Cookie(loginCSRFCookie)
 	if err != nil {
@@ -182,6 +196,7 @@ func (a *Auth) CheckLoginCSRF(r *http.Request, formValue string) bool {
 	return subtle.ConstantTimeCompare(token, []byte(formValue)) == 1
 }
 
+// ClearLoginCSRF expires the pre-auth CSRF cookie.
 func (a *Auth) ClearLoginCSRF(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     loginCSRFCookie,

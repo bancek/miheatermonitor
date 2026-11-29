@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// CollectorStatus is the single-row operational status shown on the dashboard.
 type CollectorStatus struct {
 	LastPollAt     *time.Time
 	LastSuccessAt  *time.Time
@@ -16,6 +17,7 @@ type CollectorStatus struct {
 	UpdatedAt      time.Time
 }
 
+// UpdateCollectorStatus upserts the single status row.
 func (s *Store) UpdateCollectorStatus(ctx context.Context, status CollectorStatus) error {
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO collector_status (
@@ -39,6 +41,8 @@ func (s *Store) UpdateCollectorStatus(ctx context.Context, status CollectorStatu
 	return nil
 }
 
+// CollectorStatus returns the current status, or a zero value if no poll has
+// run yet.
 func (s *Store) CollectorStatus(ctx context.Context) (CollectorStatus, error) {
 	var status CollectorStatus
 	var lastPoll, lastSuccess sql.NullInt64

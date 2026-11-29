@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+// Measurement is one heater sample. Nil optional fields represent values the
+// device did not report.
 type Measurement struct {
 	DID                string
 	TS                 time.Time
@@ -16,6 +18,7 @@ type Measurement struct {
 	CurrentTemperature *float64
 }
 
+// HistoryPoint is one raw or aggregated chart point.
 type HistoryPoint struct {
 	TS                 time.Time
 	Available          bool
@@ -24,6 +27,7 @@ type HistoryPoint struct {
 	CurrentTemperature *float64
 }
 
+// InsertMeasurements writes one row per heater sample in a transaction.
 func (s *Store) InsertMeasurements(ctx context.Context, measurements []Measurement) error {
 	if len(measurements) == 0 {
 		return nil
@@ -65,6 +69,7 @@ func (s *Store) InsertMeasurements(ctx context.Context, measurements []Measureme
 	return nil
 }
 
+// LatestMeasurements returns the newest sample for every device.
 func (s *Store) LatestMeasurements(ctx context.Context) (map[string]Measurement, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT m.did, m.ts, m.available, m.is_on, m.target_temperature, m.current_temperature
@@ -118,6 +123,8 @@ func scanMeasurement(scanner interface{ Scan(...any) error }) (Measurement, erro
 	return measurement, nil
 }
 
+// History returns raw points when interval is zero, otherwise buckets the
+// range. Temperatures are averaged per bucket and booleans take the max.
 func (s *Store) History(
 	ctx context.Context,
 	did string,

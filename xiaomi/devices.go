@@ -6,6 +6,7 @@ import (
 	"sort"
 )
 
+// Device is the cloud device metadata used by the monitor.
 type Device struct {
 	DID      string
 	UID      string
@@ -90,6 +91,8 @@ type roomMeta struct {
 }
 
 // ListDevices discovers devices through the legacy list, homes, and rooms.
+// Legacy results are merged with home-device results by DID and decorated with
+// home and room names.
 func (c *Client) ListDevices(ctx context.Context) ([]Device, error) {
 	devices := map[string]Device{}
 

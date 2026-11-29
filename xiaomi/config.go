@@ -1,10 +1,14 @@
+// Package xiaomi implements the Xiaomi Cloud authentication and MIoT client.
 package xiaomi
 
 import "crypto/rand"
 
+// DefaultUserAgentTemplate is the Android Mi Home user agent used for account
+// and cloud requests. The %s is replaced by the generated device ID.
 const DefaultUserAgentTemplate = "Android-7.1.1-1.0.0-ONEPLUS A3010-136-%s APP/xiaomi.smarthome APPV/62830"
 
-// Config is the only credential input the library needs.
+// Config is the credential input for Client. The web layer supplies both
+// values from its encrypted settings store.
 type Config struct {
 	PassToken string
 	UserID    string

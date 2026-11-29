@@ -1,3 +1,4 @@
+// Package pruner periodically deletes log rows older than the retention period.
 package pruner
 
 import (
@@ -6,10 +7,12 @@ import (
 	"time"
 )
 
+// LogStore deletes log entries older than a cutoff.
 type LogStore interface {
 	PruneLogs(ctx context.Context, before time.Time) (int64, error)
 }
 
+// Pruner owns the log-retention goroutine.
 type Pruner struct {
 	store     LogStore
 	logger    *slog.Logger
@@ -17,6 +20,7 @@ type Pruner struct {
 	interval  time.Duration
 }
 
+// New creates a pruner with the configured retention and prune interval.
 func New(store LogStore, logger *slog.Logger, retention, interval time.Duration) *Pruner {
 	return &Pruner{
 		store:     store,
@@ -26,6 +30,7 @@ func New(store LogStore, logger *slog.Logger, retention, interval time.Duration)
 	}
 }
 
+// Run prunes immediately, then on the configured interval until ctx is done.
 func (p *Pruner) Run(ctx context.Context) error {
 	p.prune(ctx)
 

@@ -8,6 +8,7 @@ import (
 	"github.com/bancek/miheatermonitor/xiaomi"
 )
 
+// Devices returns all discovered devices ordered by home, room, and name.
 func (s *Store) Devices(ctx context.Context) ([]xiaomi.Device, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT did, name, model, spec_type, home_id, home_name,
@@ -44,6 +45,8 @@ func (s *Store) Devices(ctx context.Context) ([]xiaomi.Device, error) {
 	return devices, rows.Err()
 }
 
+// ReplaceDevices atomically replaces the device inventory. Measurements for
+// removed devices are retained.
 func (s *Store) ReplaceDevices(ctx context.Context, devices []xiaomi.Device) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {

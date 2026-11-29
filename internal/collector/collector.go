@@ -1,3 +1,6 @@
+// Package collector discovers heaters and persists periodic measurements. All
+// durable state is read from and written to the store; the collector keeps no
+// application-level cache.
 package collector
 
 import (
@@ -11,12 +14,14 @@ import (
 	"github.com/bancek/miheatermonitor/xiaomi/heater"
 )
 
+// Source is the Xiaomi-facing side of the collector.
 type Source interface {
 	Discover(ctx context.Context) ([]xiaomi.Device, error)
 	ReadStates(ctx context.Context, dids []string) (map[string]heater.State, error)
 	ReauthRequired() bool
 }
 
+// Store is the persistence side of the collector.
 type Store interface {
 	Devices(ctx context.Context) ([]xiaomi.Device, error)
 	ReplaceDevices(ctx context.Context, devices []xiaomi.Device) error
@@ -25,26 +30,33 @@ type Store interface {
 	CollectorStatus(ctx context.Context) (store.CollectorStatus, error)
 }
 
+// ClientSource adapts the Xiaomi client and heater package to Source.
 type ClientSource struct {
 	client *xiaomi.Client
 }
 
+// NewClientSource wraps a Xiaomi client.
 func NewClientSource(client *xiaomi.Client) *ClientSource {
 	return &ClientSource{client: client}
 }
 
+// Discover lists all devices for the authenticated account.
 func (s *ClientSource) Discover(ctx context.Context) ([]xiaomi.Device, error) {
 	return s.client.ListDevices(ctx)
 }
 
+// ReadStates reads the standard heater property set for the given DIDs.
 func (s *ClientSource) ReadStates(ctx context.Context, dids []string) (map[string]heater.State, error) {
 	return heater.ReadStates(ctx, s.client, dids, heater.DefaultProps)
 }
 
+// ReauthRequired forwards the client's credential state.
 func (s *ClientSource) ReauthRequired() bool {
 	return s.client.ReauthRequired()
 }
 
+// Collector polls heaters on an interval and can be woken for a credential
+// change or manual refresh.
 type Collector struct {
 	source   Source
 	store    Store
@@ -53,6 +65,8 @@ type Collector struct {
 	refresh  chan struct{}
 }
 
+// New creates a collector. The source and store are interfaces so collector
+// behavior can be tested without Xiaomi or SQLite.
 func New(source Source, store Store, logger *slog.Logger, interval time.Duration) *Collector {
 	return &Collector{
 		source:   source,
@@ -63,6 +77,7 @@ func New(source Source, store Store, logger *slog.Logger, interval time.Duration
 	}
 }
 
+// Trigger requests an immediate discovery and poll. It never blocks.
 func (c *Collector) Trigger() {
 	select {
 	case c.refresh <- struct{}{}:
@@ -70,6 +85,8 @@ func (c *Collector) Trigger() {
 	}
 }
 
+// Run polls immediately, then on the configured ticker or Trigger. It returns
+// when ctx is canceled.
 func (c *Collector) Run(ctx context.Context) error {
 	c.poll(ctx, true)
 
@@ -87,6 +104,8 @@ func (c *Collector) Run(ctx context.Context) error {
 	}
 }
 
+// poll performs one collection cycle. Failed API calls update status only;
+// they never write fabricated off/zero measurements.
 func (c *Collector) poll(ctx context.Context, discover bool) {
 	started := time.Now().UTC()
 	now := started
