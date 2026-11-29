@@ -1,0 +1,152 @@
+package heater
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/bancek/miheatermonitor/xiaomi"
+)
+
+const (
+	Model = "zhimi.heater.mc2a"
+
+	// Service 2: heater
+	PropIsOn              = "prop.2.1"
+	PropFault             = "prop.2.2"
+	PropTargetTemperature = "prop.2.5"
+
+	// Service 3: countdown
+	PropCountdownTime = "prop.3.1"
+
+	// Service 4: environment
+	PropCurrentTemperature = "prop.4.7"
+
+	// Service 5: physical controls locked
+	PropPhysicalControlsLocked = "prop.5.1"
+
+	// Service 6: alarm
+	PropAlarm = "prop.6.1"
+
+	// Service 7: indicator light
+	PropIndicatorLightOn = "prop.7.1"
+
+	// Service 8: private service
+	PropButtonPressed = "prop.8.1" // notify only
+	PropHwEnable      = "prop.8.8"
+	PropUseTime       = "prop.8.9"
+	PropCountryCode   = "prop.8.10"
+
+	// Service 1: device information
+	PropManufacturer     = "prop.1.1"
+	PropModel            = "prop.1.2"
+	PropSerialNumber     = "prop.1.3"
+	PropFirmwareRevision = "prop.1.4"
+	PropSerialNo         = "prop.1.5"
+)
+
+// DefaultProps is the minimal set the monitor reads. Other constants are
+// available for future use but are not requested by default.
+var DefaultProps = []string{
+	PropIsOn,
+	PropTargetTemperature,
+	PropCurrentTemperature,
+}
+
+type State struct {
+	DID                string
+	Available          bool
+	IsOn               bool
+	TargetTemperature  float64
+	CurrentTemperature float64
+	Raw                map[string]string
+}
+
+func IsHeater(device xiaomi.Device) bool {
+	return device.Model == Model
+}
+
+func Filter(devices []xiaomi.Device) []xiaomi.Device {
+	heaters := make([]xiaomi.Device, 0, len(devices))
+	for _, device := range devices {
+		if IsHeater(device) {
+			heaters = append(heaters, device)
+		}
+	}
+	return heaters
+}
+
+func DIDs(devices []xiaomi.Device) []string {
+	dids := make([]string, 0, len(devices))
+	for _, device := range devices {
+		dids = append(dids, device.DID)
+	}
+	return dids
+}
+
+// ReadStates reads the requested heater properties in one batch. Pass
+// DefaultProps for the standard monitor set, or a custom list for extra
+// properties.
+func ReadStates(ctx context.Context, client *xiaomi.Client, dids []string, props []string) (map[string]State, error) {
+	requests := make([]xiaomi.PropsRequest, 0, len(dids))
+	for _, did := range dids {
+		requests = append(requests, xiaomi.PropsRequest{DID: did, Props: props})
+	}
+	batch, err := client.ReadBatch(ctx, requests)
+	if err != nil {
+		return nil, err
+	}
+
+	states := make(map[string]State, len(dids))
+	for _, did := range dids {
+		state, err := stateFromBatch(did, batch[did])
+		if err != nil {
+			return nil, err
+		}
+		states[did] = state
+	}
+	return states, nil
+}
+
+func stateFromBatch(did string, values map[string]*string) (State, error) {
+	state := State{DID: did, Raw: map[string]string{}}
+	for key, value := range values {
+		if value != nil {
+			state.Raw[key] = *value
+		}
+	}
+
+	isOn := values[PropIsOn]
+	if isOn == nil {
+		state.Available = false
+		return state, nil
+	}
+	state.Available = true
+	state.IsOn = parseBool(*isOn)
+
+	if value := values[PropTargetTemperature]; value != nil {
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(*value), 64)
+		if err != nil {
+			return state, fmt.Errorf("%s: parse target temperature: %w", did, err)
+		}
+		state.TargetTemperature = parsed
+	}
+	if value := values[PropCurrentTemperature]; value != nil {
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(*value), 64)
+		if err != nil {
+			return state, fmt.Errorf("%s: parse current temperature: %w", did, err)
+		}
+		state.CurrentTemperature = parsed
+	}
+	return state, nil
+}
+
+func parseBool(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "1", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}

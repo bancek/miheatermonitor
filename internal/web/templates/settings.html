@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xiaomi settings · Xiaomi Heater Monitor</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Xiaomi settings</h1>
+      <p class="muted">Paste the account credentials used by the collector</p>
+    </div>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/logs">Logs</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="link" type="submit">Log out</button>
+      </form>
+    </nav>
+  </header>
+
+  <main class="narrow">
+    {{if .AuthRequired}}
+    <p class="alert error">Xiaomi authentication is required. Paste a fresh passToken and user ID.</p>
+    {{end}}
+    {{if .Saved}}<p class="alert ok">Credentials saved and validated.</p>{{end}}
+    {{if .Error}}<p class="alert error">{{.Error}}</p>{{end}}
+
+    <form method="post" action="/settings/xiaomi" class="card form-card">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>
+        User ID
+        <input type="text" name="user_id" value="{{.UserID}}" autocomplete="off" required>
+      </label>
+      <label>
+        passToken
+        <textarea name="pass_token" rows="6" autocomplete="off" spellcheck="false" required></textarea>
+      </label>
+      <p class="muted">
+        Use the <code>passToken</code> and <code>userId</code> cookies from
+        a logged-in <code>account.xiaomi.com</code> request. The values are
+        validated, then encrypted before being stored in SQLite.
+      </p>
+      <button type="submit">Save and validate</button>
+    </form>
+  </main>
+</body>
+</html>

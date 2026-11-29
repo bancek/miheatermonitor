@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xiaomi Heater Monitor</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Xiaomi Heater Monitor</h1>
+      <p class="muted">Cloud → SQLite → dashboard</p>
+    </div>
+    <nav>
+      <label class="range-label">
+        Range
+        <select id="range">
+          <option value="6h">6h</option>
+          <option value="24h" selected>24h</option>
+          <option value="7d">7d</option>
+          <option value="30d">30d</option>
+        </select>
+      </label>
+      <a href="/logs">Logs</a>
+      <a href="/settings/xiaomi">Settings</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="link" type="submit">Log out</button>
+      </form>
+    </nav>
+  </header>
+
+  <main>
+    {{if .AuthRequired}}
+    <p class="alert error">Xiaomi authentication required. <a href="/settings/xiaomi">Paste new credentials</a>.</p>
+    {{end}}
+    {{if not .CloudConnected}}
+    <p class="alert warn">
+      Xiaomi cloud is disconnected.
+      {{if .LastError}}Last error: {{.LastError}}.{{end}}
+    </p>
+    {{end}}
+
+    <section class="system">
+      <span>Last poll: {{.LastPoll}}</span>
+      <span>Last success: {{.LastSuccess}}</span>
+    </section>
+
+    {{if .Heaters}}
+    <section class="cards">
+      {{range .Heaters}}
+      <article class="card heater-card" data-did="{{.DID}}">
+        <header>
+          <h2>{{.Name}}</h2>
+          <p class="muted">{{.Home}}{{if .Room}} / {{.Room}}{{end}}</p>
+        </header>
+        <dl class="metrics">
+          <div><dt>Available</dt><dd class="js-available">{{if .Available}}yes{{else}}no{{end}}</dd></div>
+          <div><dt>On</dt><dd class="js-on">{{if .IsOn}}on{{else}}off{{end}}</dd></div>
+          <div><dt>Target</dt><dd class="js-target">{{.Target}}</dd></div>
+          <div><dt>Current</dt><dd class="js-current">{{.Current}}</dd></div>
+        </dl>
+        <p class="muted">Updated <span class="js-updated">{{.LastUpdate}}</span></p>
+        <div class="chart-wrap">
+          <canvas class="heater-chart" data-did="{{.DID}}"></canvas>
+        </div>
+      </article>
+      {{end}}
+    </section>
+    {{else}}
+    <p class="alert">No heaters discovered yet.</p>
+    {{end}}
+  </main>
+
+  <script src="/static/chart.umd.min.js"></script>
+  <script src="/static/dashboard.js"></script>
+</body>
+</html>

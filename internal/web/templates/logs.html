@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Logs · Xiaomi Heater Monitor</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Logs</h1>
+      <p class="muted">Recent application and HTTP events</p>
+    </div>
+    <nav>
+      <a href="/">Dashboard</a>
+      <a href="/settings/xiaomi">Settings</a>
+      <form method="post" action="/logout" class="inline">
+        <input type="hidden" name="csrf" value="{{.CSRF}}">
+        <button class="link" type="submit">Log out</button>
+      </form>
+    </nav>
+  </header>
+
+  <main>
+    <table class="logs" id="logs" data-last-id="{{.LastID}}">
+      <thead>
+        <tr><th>Time (UTC)</th><th>Level</th><th>Message</th><th>Attrs</th></tr>
+      </thead>
+      <tbody>
+        {{range .Entries}}
+        <tr>
+          <td class="nowrap">{{.Time.UTC.Format "2006-01-02 15:04:05"}}</td>
+          <td class="level-{{.Level}}">{{.Level}}</td>
+          <td>{{.Message}}</td>
+          <td><code>{{printf "%s" .Attrs}}</code></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </main>
+
+  <script src="/static/logs.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+auth.json
+auth.example.json
+data
+*.db
+*.db-shm
+*.db-wal
+Dockerfile
+README.md
