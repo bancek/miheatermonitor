@@ -417,3 +417,9 @@ The web service uses the settings page and SQLite instead.
 - Only the `zhimi.heater.mc2a` model.
 - One shared dashboard password, no multi-user accounts.
 - Measurement history is kept indefinitely.
+
+## License
+
+Released under the [MIT License](LICENSE).
+
+Copyright © 2026 Luka Zakrajšek.
