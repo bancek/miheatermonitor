@@ -255,6 +255,57 @@ they must not be the primary source for decimal values.
 A null value means the device did not report that property (often offline).
 Do not interpret null as `false` or `0`.
 
+## Writing properties
+
+Writes use `miotspec/prop/set` with numeric service/property IDs, not the
+`prop.<siid>.<piid>` string keys used for reads:
+
+```http
+POST /app/miotspec/prop/set
+```
+
+Payload:
+
+```json
+{
+  "params": [
+    {"did": "650284190", "siid": 2, "piid": 5, "value": 21.0}
+  ]
+}
+```
+
+The response is an acknowledgement array; entries may omit `code`:
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "result": [
+    {"did": "650284190", "siid": 2, "piid": 5, "code": 0}
+  ]
+}
+```
+
+Go API:
+
+```go
+type PropSet struct {
+    DID   string
+    SIID  int
+    PIID  int
+    Value any
+}
+
+results, err := client.SetProps(ctx, []xiaomi.PropSet{
+    {DID: did, SIID: 2, PIID: 5, Value: 21.0},
+})
+```
+
+A non-zero code inside `result` becomes `*xiaomi.PropError`. An empty `result`
+is not treated as an error because some firmware acknowledges writes without
+returning items, so callers should read the property back when confirmation
+matters.
+
 ## Heater package
 
 `xiaomi/heater` contains:
@@ -303,6 +354,22 @@ A heater is `Available=false` when `prop.2.1` is null.
 Only `is_on`, `target_temperature`, and `current_temperature` are decoded into
 `State` fields. Extra properties passed to `ReadStates` are still available in
 `State.Raw`.
+
+Write helpers mirror the readable properties:
+
+```go
+heater.TurnOn(ctx, client, did)
+heater.TurnOff(ctx, client, did)
+heater.SetTargetTemperature(ctx, client, did, 21)
+
+power, target := true, 22.0
+heater.Write(ctx, client, did, &power, &target) // one cloud call
+```
+
+`SetTargetTemperature` rejects values outside `heater.MinTargetTemperature`
+(18 °C) and `heater.MaxTargetTemperature` (28 °C). The MIoT spec advertises a
+1 °C step, but the float value is sent as-is so fractional targets can be
+tested against the device.
 
 ## Adding support for another device
 

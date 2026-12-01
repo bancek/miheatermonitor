@@ -383,7 +383,18 @@ go run ./cmd/monitor -hash-password 'password'
 
 # Standalone Xiaomi smoke test
 go run ./cmd/xiaomi -auth auth.json -devices -data
+
+# Write to one heater; -did is always required
+go run ./cmd/xiaomi -auth auth.json -did <did> -off
+go run ./cmd/xiaomi -auth auth.json -did <did> -on
+go run ./cmd/xiaomi -auth auth.json -did <did> -target 21
+go run ./cmd/xiaomi -auth auth.json -did <did> -on -target 22
 ```
+
+Writes always read the resulting state back, because the cloud can acknowledge
+a write without applying it. The CLI prints `accepted` immediately, then polls
+until the device reports the new state (`-wait`, default `15s`; `-wait=0`
+disables waiting).
 
 The standalone CLI uses `auth.json` with only `pass_token` and `user_id`.
 The web service uses the settings page and SQLite instead.
@@ -413,7 +424,8 @@ The web service uses the settings page and SQLite instead.
 
 ## Current scope
 
-- Read-only. No heater control, target changes, or schedules.
+- The web service is read-only. The standalone CLI can set power and target
+  temperature; closed-loop control and schedules are not implemented yet.
 - Only the `zhimi.heater.mc2a` model.
 - One shared dashboard password, no multi-user accounts.
 - Measurement history is kept indefinitely.

@@ -1,6 +1,8 @@
 package heater
 
 import (
+	"context"
+	"math"
 	"testing"
 
 	"github.com/bancek/miheatermonitor/xiaomi"
@@ -80,4 +82,94 @@ func TestFilterAndDIDs(t *testing.T) {
 	if len(dids) != 2 || dids[0] != "a" || dids[1] != "c" {
 		t.Fatalf("DIDs = %v", dids)
 	}
+}
+
+type fakeWriter struct {
+	calls [][]xiaomi.PropSet
+	err   error
+}
+
+func (f *fakeWriter) SetProps(_ context.Context, props []xiaomi.PropSet) ([]xiaomi.SetResult, error) {
+	f.calls = append(f.calls, props)
+	return nil, f.err
+}
+
+func TestWritePower(t *testing.T) {
+	writer := &fakeWriter{}
+	ctx := context.Background()
+
+	if err := TurnOn(ctx, writer, "did"); err != nil {
+		t.Fatal(err)
+	}
+	if err := TurnOff(ctx, writer, "did"); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.calls) != 2 {
+		t.Fatalf("calls = %d, want 2", len(writer.calls))
+	}
+	assertProp(t, writer.calls[0], 1, true)
+	assertProp(t, writer.calls[1], 1, false)
+}
+
+func TestWriteTargetTemperature(t *testing.T) {
+	writer := &fakeWriter{}
+	if err := SetTargetTemperature(context.Background(), writer, "did", 20.5); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.calls) != 1 {
+		t.Fatalf("calls = %d, want 1", len(writer.calls))
+	}
+	assertProp(t, writer.calls[0], 5, 20.5)
+}
+
+func TestWriteTargetTemperatureBounds(t *testing.T) {
+	for _, value := range []float64{17.9, 28.1, math.NaN(), math.Inf(1)} {
+		writer := &fakeWriter{}
+		if err := SetTargetTemperature(context.Background(), writer, "did", value); err == nil {
+			t.Fatalf("SetTargetTemperature(%v) accepted an out-of-range value", value)
+		}
+		if len(writer.calls) != 0 {
+			t.Fatalf("SetTargetTemperature(%v) wrote %d calls", value, len(writer.calls))
+		}
+	}
+}
+
+func TestWriteCombined(t *testing.T) {
+	writer := &fakeWriter{}
+	power := true
+	target := 22.0
+
+	if err := Write(context.Background(), writer, "did", &power, &target); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.calls) != 1 {
+		t.Fatalf("calls = %d, want 1", len(writer.calls))
+	}
+	if len(writer.calls[0]) != 2 {
+		t.Fatalf("props = %d, want 2", len(writer.calls[0]))
+	}
+	assertProp(t, writer.calls[0], 1, true)
+	assertProp(t, writer.calls[0], 5, 22.0)
+}
+
+func TestWriteRequiresDeviceAndProperties(t *testing.T) {
+	if err := Write(context.Background(), &fakeWriter{}, "", nil, nil); err == nil {
+		t.Fatal("Write accepted an empty did")
+	}
+	if err := Write(context.Background(), &fakeWriter{}, "did", nil, nil); err == nil {
+		t.Fatal("Write accepted no properties")
+	}
+}
+
+func assertProp(t *testing.T, props []xiaomi.PropSet, piid int, value any) {
+	t.Helper()
+	for _, prop := range props {
+		if prop.SIID == 2 && prop.PIID == piid {
+			if prop.Value != value {
+				t.Fatalf("prop.2.%d value = %v, want %v", piid, prop.Value, value)
+			}
+			return
+		}
+	}
+	t.Fatalf("prop.2.%d not found in %+v", piid, props)
 }

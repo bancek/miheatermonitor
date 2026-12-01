@@ -4,7 +4,9 @@ package heater
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -56,6 +58,87 @@ var DefaultProps = []string{
 	PropIsOn,
 	PropTargetTemperature,
 	PropCurrentTemperature,
+}
+
+// Target temperature bounds from the MIoT spec. The spec advertises a step of
+// 1 °C but the value format is float, so fractional values are sent as-is.
+const (
+	MinTargetTemperature = 18.0
+	MaxTargetTemperature = 28.0
+
+	siidHeater            = 2
+	piidSwitch            = 1
+	piidTargetTemperature = 5
+)
+
+// PropWriter is the write side of the Xiaomi client.
+type PropWriter interface {
+	SetProps(ctx context.Context, props []xiaomi.PropSet) ([]xiaomi.SetResult, error)
+}
+
+// TurnOn switches the heater on through prop.2.1.
+func TurnOn(ctx context.Context, writer PropWriter, did string) error {
+	on := true
+	return Write(ctx, writer, did, &on, nil)
+}
+
+// TurnOff switches the heater off through prop.2.1.
+func TurnOff(ctx context.Context, writer PropWriter, did string) error {
+	on := false
+	return Write(ctx, writer, did, &on, nil)
+}
+
+// SetTargetTemperature sets prop.2.5 after checking the spec bounds.
+func SetTargetTemperature(ctx context.Context, writer PropWriter, did string, value float64) error {
+	return Write(ctx, writer, did, nil, &value)
+}
+
+// Write sends the requested power and/or target temperature in one cloud call.
+// Power is prop.2.1 and target temperature is prop.2.5.
+func Write(ctx context.Context, writer PropWriter, did string, power *bool, target *float64) error {
+	if did == "" {
+		return errors.New("heater: did is required")
+	}
+
+	props := make([]xiaomi.PropSet, 0, 2)
+	if power != nil {
+		props = append(props, xiaomi.PropSet{
+			DID:   did,
+			SIID:  siidHeater,
+			PIID:  piidSwitch,
+			Value: *power,
+		})
+	}
+	if target != nil {
+		if err := validateTarget(*target); err != nil {
+			return err
+		}
+		props = append(props, xiaomi.PropSet{
+			DID:   did,
+			SIID:  siidHeater,
+			PIID:  piidTargetTemperature,
+			Value: *target,
+		})
+	}
+	if len(props) == 0 {
+		return errors.New("heater: no properties to write")
+	}
+
+	_, err := writer.SetProps(ctx, props)
+	return err
+}
+
+func validateTarget(value float64) error {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return fmt.Errorf("heater: target temperature %v is not a finite number", value)
+	}
+	if value < MinTargetTemperature || value > MaxTargetTemperature {
+		return fmt.Errorf(
+			"heater: target temperature %.2f is outside %.1f..%.1f",
+			value, MinTargetTemperature, MaxTargetTemperature,
+		)
+	}
+	return nil
 }
 
 // State is one heater reading. Available is false when the device did not
