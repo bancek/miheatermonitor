@@ -99,6 +99,7 @@ internal/
   logging/               slog fanout and SQLite log handler
   store/                 SQLite schema and queries
   collector/             polling and discovery
+  control/               target-temperature hold policy
   pruner/                log retention
   web/
     auth.go              shared-password auth, session cookie, CSRF
@@ -389,7 +390,21 @@ go run ./cmd/xiaomi -auth auth.json -did <did> -off
 go run ./cmd/xiaomi -auth auth.json -did <did> -on
 go run ./cmd/xiaomi -auth auth.json -did <did> -target 21
 go run ./cmd/xiaomi -auth auth.json -did <did> -on -target 22
+
+# Hold a target by raising the target when the room gets cold
+go run ./cmd/xiaomi -auth auth.json -did <did> -hold 20
 ```
+
+The hold loop keeps the heater on and only changes the target:
+
+```text
+room < 19.5  -> target 22
+room >= 21   -> target 20
+```
+
+Offsets are configurable with `-hold-low`, `-hold-boost`, and `-hold-high`;
+`-hold-interval` defaults to `30s`. It stops on Ctrl-C. The policy lives in
+`internal/control` so the same logic can also run inside the service.
 
 Writes always read the resulting state back, because the cloud can acknowledge
 a write without applying it. The CLI prints `accepted` immediately, then polls

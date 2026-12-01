@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/bancek/miheatermonitor/internal/control"
 	"github.com/bancek/miheatermonitor/xiaomi"
 	"github.com/bancek/miheatermonitor/xiaomi/heater"
 )
@@ -63,25 +66,45 @@ func main() {
 		jsonOut  = flag.Bool("json", false, "print JSON")
 		debug    = flag.Bool("debug", false, "print diagnostics")
 		model    = flag.String("model", "", "only include this device model")
-		did      = flag.String("did", "", "heater device ID (required when writing)")
+		did      = flag.String("did", "", "heater device ID (required when writing or holding)")
 		powerOn  = flag.Bool("on", false, "turn the heater on")
 		powerOff = flag.Bool("off", false, "turn the heater off")
 		target   = flag.Float64("target", math.NaN(), "set target temperature (18-28)")
 		wait     = flag.Duration("wait", 15*time.Second, "how long to wait for a write to be reflected (0 disables)")
 		interval = flag.Duration("wait-interval", 2*time.Second, "poll interval while waiting for a write")
+		hold     = flag.Float64("hold", math.NaN(), "hold setpoint; runs the target policy until interrupted")
+		holdLow  = flag.Float64("hold-low", control.DefaultLowOffset, "hold: boost below setpoint minus this offset")
+		holdHigh = flag.Float64("hold-high", control.DefaultHighOffset, "hold: restore target at setpoint plus this offset")
+		holdUp   = flag.Float64("hold-boost", control.DefaultBoostOffset, "hold: target boost above the setpoint")
+		holdTick = flag.Duration("hold-interval", 30*time.Second, "hold: poll interval")
 	)
 	flag.Parse()
 
+	holdMode := !math.IsNaN(*hold)
 	if *powerOn && *powerOff {
 		fatal(fmt.Errorf("-on and -off cannot be used together"))
 	}
 	writeRequested := *powerOn || *powerOff || !math.IsNaN(*target)
-	if writeRequested && *did == "" {
-		fatal(fmt.Errorf("writes require -did; use -devices to list heater IDs"))
+	if holdMode && writeRequested {
+		fatal(fmt.Errorf("-hold cannot be combined with -on, -off, or -target"))
+	}
+	if (writeRequested || holdMode) && *did == "" {
+		fatal(fmt.Errorf("-did is required when writing or holding; use -devices to list heater IDs"))
+	}
+	if holdMode {
+		config := control.Config{
+			Setpoint:    *hold,
+			LowOffset:   *holdLow,
+			BoostOffset: *holdUp,
+			HighOffset:  *holdHigh,
+		}
+		if err := config.Validate(); err != nil {
+			fatal(err)
+		}
 	}
 	dataExplicit := *data
 
-	if !*list && !*data && !writeRequested {
+	if !*list && !*data && !writeRequested && !holdMode {
 		*list = true
 		*data = true
 	}
@@ -96,7 +119,13 @@ func main() {
 	}
 
 	client := xiaomi.NewClient(config, xiaomi.WithDebug(*debug))
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	var ctx context.Context
+	var cancel context.CancelFunc
+	if holdMode {
+		ctx, cancel = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	} else {
+		ctx, cancel = context.WithTimeout(context.Background(), 90*time.Second)
+	}
 	defer cancel()
 
 	if err := client.Authenticate(ctx); err != nil {
@@ -109,6 +138,24 @@ func main() {
 	}
 	if *model != "" {
 		devices = filterModel(devices, *model)
+	}
+
+	if holdMode {
+		device, err := selectHeater(heater.Filter(devices), *did)
+		if err != nil {
+			fatal(err)
+		}
+		err = runHold(ctx, client, device.DID, holdOptions{
+			Setpoint:    *hold,
+			LowOffset:   *holdLow,
+			BoostOffset: *holdUp,
+			HighOffset:  *holdHigh,
+			Interval:    *holdTick,
+		})
+		if err != nil {
+			fatal(err)
+		}
+		return
 	}
 
 	result := output{}
